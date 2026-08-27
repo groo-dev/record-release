@@ -292,6 +292,15 @@ async function run(): Promise<void> {
     const environment = core.getInput('environment');
     const version = core.getInput('version');
     const bump = core.getInput('bump') || 'patch';
+    const buildInput = core.getInput('build');
+    const bumpBuild = core.getInput('bump-build') === 'true';
+
+    // Spread into every request body that can allocate one. A non-native
+    // release must send neither key: the API records build null for those and
+    // ops/api's first test guards exactly that shape.
+    const buildFields: Record<string, unknown> = {};
+    if (buildInput) buildFields.build = Number(buildInput);
+    if (bumpBuild) buildFields.bumpBuild = true;
     const apiUrl = core.getInput('api-url');
     const dryRun = core.getInput('dry-run') === 'true';
     const getVersion = core.getInput('get-version') === 'true';
@@ -488,6 +497,7 @@ async function run(): Promise<void> {
           environment,
           bump,
           dryRun: true,
+          ...buildFields,
         }),
       });
 
@@ -501,6 +511,10 @@ async function run(): Promise<void> {
       const result = data as DryRunResponse;
       core.info(`Next version: ${result.version}`);
       core.setOutput('version', result.version);
+      if (result.build !== undefined && result.build !== null) {
+        core.info(`Next build: ${result.build}`);
+        core.setOutput('build', String(result.build));
+      }
 
       // Fetch config
       core.info('Fetching config...');
@@ -515,6 +529,7 @@ async function run(): Promise<void> {
       const sessionData: SessionData = {
         environment,
         version: result.version,
+        build: result.build ?? undefined,
         applicationName: result.applicationName,
         apiUrl,
         releasePrefix: releasePrefix || undefined,
@@ -552,6 +567,7 @@ async function run(): Promise<void> {
           environment,
           version,
           dryRun: true,
+          ...buildFields,
         }),
       });
 
@@ -627,6 +643,7 @@ async function run(): Promise<void> {
         environment,
         bump,
         dryRun: true,
+        ...buildFields,
       }),
     });
 
@@ -640,6 +657,10 @@ async function run(): Promise<void> {
     const result = data as DryRunResponse;
     core.info(`Next version: ${result.version}`);
     core.setOutput('version', result.version);
+    if (result.build !== undefined && result.build !== null) {
+      core.info(`Next build: ${result.build}`);
+      core.setOutput('build', String(result.build));
+    }
 
     // Fetch and expose config
     core.info('Fetching config...');
@@ -654,6 +675,9 @@ async function run(): Promise<void> {
     core.saveState('apiUrl', apiUrl);
     core.saveState('environment', environment);
     core.saveState('version', result.version);
+    if (result.build !== undefined && result.build !== null) {
+      core.saveState('build', String(result.build));
+    }
     core.saveState('applicationName', result.applicationName);
     core.saveState('commitHash', commitHash);
     core.saveState('commitMessage', commitMessage.split('\n')[0]);

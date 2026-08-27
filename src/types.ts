@@ -17,6 +17,7 @@ export interface DeploymentResponse {
 export interface DryRunResponse {
   dryRun: true;
   version: string;
+  build?: number | null;
   environment: string;
   applicationId: string;
   applicationName: string;
@@ -24,6 +25,7 @@ export interface DryRunResponse {
 
 export interface VersionResponse {
   version: string;
+  build?: number | null;
   environment: string;
   deployedAt: string;
   commitHash: string | null;
@@ -38,6 +40,7 @@ export interface ErrorResponse {
 export interface SessionData {
   environment: string;
   version: string;
+  build?: number | null;
   applicationName: string;
   apiUrl: string;
   releasePrefix?: string;
