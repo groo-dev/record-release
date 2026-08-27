@@ -20,12 +20,8 @@ inputs:
     description: 'Explicit semantic version (e.g., 1.2.3). If not provided, uses bump.'
     required: false
   build:
-    description: 'Explicit build number for native apps (e.g., 42). Conflicts with bump-build.'
+    description: 'Record this exact build number (e.g., 42) instead of letting ops allocate one.'
     required: false
-  bump-build:
-    description: 'Issue the next build number for this application (native apps only). Default: false'
-    required: false
-    default: 'false'
   bump:
     description: 'Version bump type (major, minor, patch). Default: patch'
     required: false
@@ -85,7 +81,7 @@ outputs:
   version:
     description: 'The recorded/current version'
   build:
-    description: 'The issued build number. Empty for non-native releases.'
+    description: 'The build number for this release. Always set -- ops allocates one for every release, and it is known before the deploy so a native job can stamp it into the artifact.'
   id:
     description: 'The deployment record ID'
   deployed-at:
