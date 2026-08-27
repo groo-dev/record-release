@@ -295,12 +295,11 @@ async function run(): Promise<void> {
     const buildInput = core.getInput('build');
     const bumpBuild = core.getInput('bump-build') === 'true';
 
-    // Spread into every request body that can allocate one. A non-native
-    // release must send neither key: the API records build null for those and
-    // ops/api's first test guards exactly that shape.
+    // Ops allocates a build number for EVERY release, so nothing here needs to
+    // ask for one. `build` is only sent when the caller is recording an exact
+    // number it already used.
     const buildFields: Record<string, unknown> = {};
     if (buildInput) buildFields.build = Number(buildInput);
-    if (bumpBuild) buildFields.bumpBuild = true;
     const apiUrl = core.getInput('api-url');
     const dryRun = core.getInput('dry-run') === 'true';
     const getVersion = core.getInput('get-version') === 'true';
@@ -511,7 +510,12 @@ async function run(): Promise<void> {
       const result = data as DryRunResponse;
       core.info(`Next version: ${result.version}`);
       core.setOutput('version', result.version);
-      if (result.build !== undefined && result.build !== null) {
+      // ONLY when the job asked to know it in advance. The dry run computes the
+      // number it WOULD allocate, but reserving nothing -- so carrying it to the
+      // post step is what exposes a concurrent pair of releases to a collision.
+      // A job that does not need to stamp the number into an artifact lets the
+      // server allocate at record time instead, where two callers cannot agree.
+      if (bumpBuild && result.build !== undefined && result.build !== null) {
         core.info(`Next build: ${result.build}`);
         core.setOutput('build', String(result.build));
       }
@@ -529,7 +533,7 @@ async function run(): Promise<void> {
       const sessionData: SessionData = {
         environment,
         version: result.version,
-        build: result.build ?? undefined,
+        build: bumpBuild ? (result.build ?? undefined) : undefined,
         applicationName: result.applicationName,
         apiUrl,
         releasePrefix: releasePrefix || undefined,
@@ -657,7 +661,12 @@ async function run(): Promise<void> {
     const result = data as DryRunResponse;
     core.info(`Next version: ${result.version}`);
     core.setOutput('version', result.version);
-    if (result.build !== undefined && result.build !== null) {
+    // ONLY when the job asked to know it in advance. The dry run computes the
+    // number it WOULD allocate, but reserving nothing -- so carrying it to the
+    // post step is what exposes a concurrent pair of releases to a collision.
+    // A job that does not need to stamp the number into an artifact lets the
+    // server allocate at record time instead, where two callers cannot agree.
+    if (bumpBuild && result.build !== undefined && result.build !== null) {
       core.info(`Next build: ${result.build}`);
       core.setOutput('build', String(result.build));
     }
@@ -675,7 +684,7 @@ async function run(): Promise<void> {
     core.saveState('apiUrl', apiUrl);
     core.saveState('environment', environment);
     core.saveState('version', result.version);
-    if (result.build !== undefined && result.build !== null) {
+    if (bumpBuild && result.build !== undefined && result.build !== null) {
       core.saveState('build', String(result.build));
     }
     core.saveState('applicationName', result.applicationName);
