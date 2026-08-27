@@ -181,6 +181,7 @@ async function run(): Promise<void> {
     const commitHash = core.getState('commitHash');
     const commitMessage = core.getState('commitMessage');
     const deployedBy = core.getState('deployedBy');
+    const build = core.getState('build');
     const skipGithubRelease = core.getState('skipGithubRelease') === 'true';
     const releasePrefix = core.getState('releasePrefix');
     const githubToken = core.getState('githubToken');
@@ -215,6 +216,11 @@ async function run(): Promise<void> {
         commitMessage,
         deployedBy,
         gitTag,
+        // Spread, never `build: undefined`: a non-native release must send a
+        // body with no build key at all. The main step already allocated this
+        // number, so it is recorded rather than re-issued — re-issuing here
+        // would hand back a different number than the binary was stamped with.
+        ...(build ? { build: Number(build) } : {}),
       }),
     });
 

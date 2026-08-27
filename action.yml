@@ -19,6 +19,13 @@ inputs:
   version:
     description: 'Explicit semantic version (e.g., 1.2.3). If not provided, uses bump.'
     required: false
+  build:
+    description: 'Explicit build number for native apps (e.g., 42). Conflicts with bump-build.'
+    required: false
+  bump-build:
+    description: 'Issue the next build number for this application (native apps only). Default: false'
+    required: false
+    default: 'false'
   bump:
     description: 'Version bump type (major, minor, patch). Default: patch'
     required: false
@@ -77,6 +84,8 @@ inputs:
 outputs:
   version:
     description: 'The recorded/current version'
+  build:
+    description: 'The issued build number. Empty for non-native releases.'
   id:
     description: 'The deployment record ID'
   deployed-at:
