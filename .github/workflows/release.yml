@@ -6,6 +6,10 @@ on:
 
 permissions:
   contents: write
+  # Turns on GitHub deployment markers. The action decides in code whether it
+  # can create them by attempting the call -- this line is the whole opt-in,
+  # and without it the action logs a notice and carries on.
+  deployments: write
 
 jobs:
   release:
