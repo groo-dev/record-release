@@ -13,6 +13,7 @@ import {
   ConfigResponse,
 } from './types';
 import { decryptSecret } from './crypto';
+import { markDeployed } from './deployment';
 
 const SESSION_ARTIFACT_NAME = 'record-release-session';
 const ARTIFACTS_ARTIFACT_PREFIX = 'record-release-artifacts-';
@@ -136,6 +137,7 @@ async function downloadStoredArtifacts(): Promise<string[]> {
 interface ReleaseOptions {
   githubToken: string;
   tag: string;
+  build?: number;
   body?: string;
   draft?: boolean;
   prerelease?: boolean;
@@ -144,7 +146,7 @@ interface ReleaseOptions {
 }
 
 async function createGithubRelease(options: ReleaseOptions): Promise<void> {
-  const { githubToken, tag, body, draft, prerelease, artifacts, artifactFiles } = options;
+  const { githubToken, tag, build, body, draft, prerelease, artifacts, artifactFiles } = options;
   const octokit = github.getOctokit(githubToken);
   const { owner, repo } = github.context.repo;
 
@@ -156,8 +158,13 @@ async function createGithubRelease(options: ReleaseOptions): Promise<void> {
       owner,
       repo,
       tag_name: tag,
-      name: tag,
-      body: body || undefined,
+      // The build number rides in the NAME rather than the body, so it is
+      // visible in the releases list and -- more importantly -- so
+      // generate_release_notes keeps working. GitHub will not merge a supplied
+      // body with generated notes: passing one suppresses the other. A custom
+      // body gets the line appended instead, since nothing is being suppressed.
+      name: build === undefined ? tag : `${tag} (build ${build})`,
+      body: body ? (build === undefined ? body : `${body}\n\nBuild ${build}`) : undefined,
       draft: draft || false,
       prerelease: prerelease || false,
       generate_release_notes: !body, // Only auto-generate if no custom body
@@ -409,11 +416,23 @@ async function run(): Promise<void> {
       core.setOutput('version', result.deployment.version);
       core.setOutput('id', result.deployment.id);
 
+      // The multi-job recording point. The session carries the commit this
+      // release was built from -- github.context.sha here would be the finalize
+      // job's own checkout, which is the same commit today but need not be.
+      await markDeployed({
+        githubToken,
+        environment: session.environment,
+        ref: session.commitHash ?? github.context.sha,
+        version: result.deployment.version,
+        build: result.deployment.build ?? undefined,
+      });
+
       // Create GitHub release
       if (!session.skipGithubRelease && githubToken) {
         await createGithubRelease({
           githubToken,
           tag: gitTag,
+          build: result.deployment.build ?? undefined,
           body: session.body,
           draft: session.draft,
           prerelease: session.prerelease,
@@ -602,6 +621,16 @@ async function run(): Promise<void> {
       core.setOutput('version', result.deployment.version);
       core.setOutput('id', result.deployment.id);
 
+      // The inline recording point -- Mode 3 records in the main step and sets
+      // skip=true, so post never runs and this is the only chance.
+      await markDeployed({
+        githubToken,
+        environment,
+        ref: commitHash,
+        version: result.deployment.version,
+        build: result.deployment.build ?? undefined,
+      });
+
       // Fetch and expose config
       core.info('Fetching config...');
       const config = await fetchConfig(apiUrl, token, environment);
@@ -617,6 +646,7 @@ async function run(): Promise<void> {
         await createGithubRelease({
           githubToken,
           tag: gitTag,
+          build: result.deployment.build ?? undefined,
           body: releaseBody,
           draft,
           prerelease,

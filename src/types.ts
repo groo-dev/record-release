@@ -3,6 +3,8 @@ export interface DeploymentResponse {
     id: string;
     applicationId: string;
     version: string;
+    /** Ops allocates one for every release; null only on rows recorded before 2026-08-28. */
+    build: number | null;
     environment: string;
     commitHash: string | null;
     commitMessage: string | null;

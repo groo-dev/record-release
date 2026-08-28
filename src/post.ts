@@ -7,6 +7,7 @@ import { DefaultArtifactClient } from '@actions/artifact';
 import { DeploymentResponse, ErrorResponse, SessionData } from './types';
 
 import { randomUUID } from 'crypto';
+import { markDeployed } from './deployment';
 
 const SESSION_ARTIFACT_NAME = 'record-release-session';
 const ARTIFACTS_ARTIFACT_PREFIX = 'record-release-artifacts-';
@@ -72,6 +73,7 @@ async function uploadArtifactsToStorage(patterns: string): Promise<void> {
 interface ReleaseOptions {
   githubToken: string;
   tag: string;
+  build?: number;
   body?: string;
   draft?: boolean;
   prerelease?: boolean;
@@ -79,7 +81,7 @@ interface ReleaseOptions {
 }
 
 async function createGithubRelease(options: ReleaseOptions): Promise<void> {
-  const { githubToken, tag, body, draft, prerelease, artifacts } = options;
+  const { githubToken, tag, build, body, draft, prerelease, artifacts } = options;
   const octokit = github.getOctokit(githubToken);
   const { owner, repo } = github.context.repo;
 
@@ -91,8 +93,13 @@ async function createGithubRelease(options: ReleaseOptions): Promise<void> {
       owner,
       repo,
       tag_name: tag,
-      name: tag,
-      body: body || undefined,
+      // The build number rides in the NAME rather than the body, so it is
+      // visible in the releases list and -- more importantly -- so
+      // generate_release_notes keeps working. GitHub will not merge a supplied
+      // body with generated notes: passing one suppresses the other. A custom
+      // body gets the line appended instead, since nothing is being suppressed.
+      name: build === undefined ? tag : `${tag} (build ${build})`,
+      body: body ? (build === undefined ? body : `${body}\n\nBuild ${build}`) : undefined,
       draft: draft || false,
       prerelease: prerelease || false,
       generate_release_notes: !body, // Only auto-generate if no custom body
@@ -239,11 +246,23 @@ async function run(): Promise<void> {
     core.info(`  Environment: ${result.deployment.environment}`);
     core.info(`  Tag: ${gitTag}`);
 
+    // The single-job recording point -- the cleanup step. `post-if: success()`
+    // means this only runs when the job passed, which is exactly the condition
+    // a deployment marker should reflect.
+    await markDeployed({
+      githubToken,
+      environment,
+      ref: commitHash || github.context.sha,
+      version: result.deployment.version,
+      build: result.deployment.build ?? undefined,
+    });
+
     // Create GitHub release
     if (!skipGithubRelease && githubToken) {
       await createGithubRelease({
         githubToken,
         tag: gitTag,
+        build: result.deployment.build ?? undefined,
         body: body || undefined,
         draft,
         prerelease,
